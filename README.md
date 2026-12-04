@@ -12,6 +12,20 @@ BeamNG.Earth's Autodrive restarts the AI's route every few seconds while the map
 
 Only values you've changed are kept. Anything you never touched stays as Autodrive sets it.
 
+### Dynamic Risk
+
+Off by default. While Autodrive drives, Risk changes now and then instead of staying fixed: it holds a value for a while, then eases to a new one. Mostly calm, with occasional livelier spells. Settings in the panel:
+
+| Setting | Default | |
+|---|---|---|
+| Min / Max Risk | 0.3 / 0.7 | The range. Above about 1.0 Risk makes little difference. |
+| Hold at least / at most | 20 / 40 s | How long each value lasts. |
+| Largest step | 20 % of range | How far one change can go. |
+| Lean | 0.35 | Where it sits on average: 0 = at min, 1 = at max. |
+| Ease | 3 s | How long a change takes. |
+
+While it's on, Risk typed into the AI panel is replaced at the next change. With "Autodrive keeps my AI settings" also on, Dynamic Risk decides Risk and the other tweak keeps your speed settings.
+
 ## The panel
 
 Add **Dark's Tweaks** in the game's UI apps editor. It shows as a small button with a coloured dot:
@@ -21,7 +35,7 @@ Add **Dark's Tweaks** in the game's UI apps editor. It shows as a small button w
 - **red**: a tweak hit an error
 - **grey**: all tweaks are off
 
-Click it to open one card per tweak, with an on/off switch, its status, the last thing it did and the last error. Your on/off choices are saved.
+Click it to open one card per tweak, with an on/off switch, its status, the last thing it did, the last error and any settings. Your choices are saved.
 
 ## Install
 

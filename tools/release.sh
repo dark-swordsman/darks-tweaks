@@ -2,7 +2,7 @@
 # Release darks-tweaks: check, build darks-tweaks.zip, tag vX.Y.Z on main, publish a GitHub release with the zip.
 #
 #   tools/release.sh 0.1.0              build, tag, push the tag, publish
-#   tools/release.sh 0.1.0 --dry-run    checks and build only (zip in dist/), nothing pushed
+#   tools/release.sh 0.1.0 --dry-run    checks and build only (zip in a temp folder), nothing pushed
 #   tools/release.sh 0.1.0 --notes-file notes.md   release notes from a file (default: commits since the last tag)
 #
 # The zip holds only the game folders (lua/, scripts/, ui/) at its top, no wrapping folder: BeamNG.Earth's Add-ons
@@ -54,8 +54,10 @@ if git grep -nIE '/home/|/data/|Documents/github' -- ':!tools/release.sh'; then
 fi
 
 # ---- build: tracked files of the game folders only ----------------------------------------------
-mkdir -p dist
-rm -f "dist/$ASSET"
+# Built outside the repo: during development the repo is linked into the game's mods/unpacked/, and the game mounts
+# any zip it finds under mods/ as another mod (an old core.lua inside it then shadows the live one).
+out=$(mktemp -d)
+zip_path="$out/$ASSET"
 git ls-files -z -- "${GAME_DIRS[@]}" | python3 -c '
 import sys, zipfile
 files = [f for f in sys.stdin.buffer.read().decode().split("\0") if f]
@@ -63,8 +65,8 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
     for f in sorted(files):
         z.write(f, f)
 print(f"built {sys.argv[1]}: {len(files)} files")
-' "dist/$ASSET"
-python3 - "dist/$ASSET" "${GAME_DIRS[@]}" <<'EOF'
+' "$zip_path"
+python3 - "$zip_path" "${GAME_DIRS[@]}" <<'EOF'
 import sys, zipfile
 names = zipfile.ZipFile(sys.argv[1]).namelist()
 allowed = tuple(d + "/" for d in sys.argv[2:])
@@ -74,7 +76,7 @@ if bad or not any(n.startswith("scripts/") and n.endswith("modScript.lua") for n
 EOF
 
 if [ $dry = 1 ]; then
-  echo "dry run: dist/$ASSET built, nothing tagged or pushed"
+  echo "dry run: built $zip_path, nothing tagged or pushed"
   exit 0
 fi
 
@@ -88,5 +90,5 @@ fi
 
 git tag -a "$tag" -m "darks-tweaks $tag"
 git push origin "$tag"
-gh release create "$tag" "dist/$ASSET" --title "darks-tweaks $tag" --notes-file "$notes_file" --verify-tag
+gh release create "$tag" "$zip_path" --title "darks-tweaks $tag" --notes-file "$notes_file" --verify-tag
 echo "released $tag"

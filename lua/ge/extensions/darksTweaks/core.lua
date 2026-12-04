@@ -6,7 +6,10 @@
 --   check()                    -> nil when its hook targets exist, else a reason string (shown as "inactive")
 --   install(ctx), uninstall(ctx)
 --   update(ctx, dt)            optional, every frame while installed
--- ctx: ctx.applied(msg), ctx.error(msg), ctx.inactive(reason), ctx.log(msg).
+--   settings                   optional list of number settings the panel shows:
+--                              { key, label, min, max, step, default, unit (optional) }
+--   onSettings(ctx)            optional, after the user changed a setting while installed
+-- ctx: ctx.applied(msg), ctx.error(msg), ctx.inactive(reason), ctx.log(msg), ctx.settings (key -> current value).
 -- Every call into a tweak goes through pcall: a broken tweak shows its error, the others keep working.
 
 local M = {}
@@ -32,11 +35,26 @@ local function loadSettings()
     settings = data
     settings.enabled = type(settings.enabled) == 'table' and settings.enabled or {}
   end
+  settings.values = type(settings.values) == 'table' and settings.values or {}
 end
 
 local function saveSettings()
   local ok, err = pcall(jsonWriteFile, SETTINGS_FILE, settings, true)
   if not ok then log('E', 'could not save ' .. SETTINGS_FILE .. ': ' .. tostring(err)) end
+end
+
+-- the tweak's settings: saved values clamped to their range, defaults for the rest
+local function resolveSettings(t)
+  local out = {}
+  local saved = type(settings.values[t.mod.id]) == 'table' and settings.values[t.mod.id] or {}
+  for _, def in ipairs(t.mod.settings or {}) do
+    local v = tonumber(saved[def.key])
+    if v == nil then v = def.default end
+    if def.min then v = math.max(def.min, v) end
+    if def.max then v = math.min(def.max, v) end
+    out[def.key] = v
+  end
+  return out
 end
 
 local function isEnabled(t)
@@ -156,11 +174,21 @@ local function loadTweaks()
     else
       local t = { mod = mod, status = { state = 'disabled' } }
       t.ctx = makeCtx(t)
+      t.ctx.settings = resolveSettings(t)
       tweaks[mod.id] = t
       order[#order + 1] = mod.id
     end
   end
   log('I', 'loaded ' .. #order .. ' tweak(s)')
+end
+
+local function settingsForPanel(t)
+  local list = {}
+  for _, def in ipairs(t.mod.settings or {}) do
+    list[#list + 1] = { key = def.key, label = def.label or def.key, min = def.min, max = def.max, step = def.step,
+      unit = def.unit, default = def.default, value = t.ctx and t.ctx.settings[def.key] }
+  end
+  return list
 end
 
 local function stateForPanel()
@@ -171,6 +199,7 @@ local function stateForPanel()
     list[#list + 1] = {
       id = id, name = t.mod.name or id, description = t.mod.description or '',
       enabled = t.ctx ~= nil and isEnabled(t), state = s.state, reason = s.reason,
+      settings = settingsForPanel(t),
       lastError = s.lastError, lastErrorAt = s.lastErrorAt,
       lastApplied = s.lastApplied, lastAppliedAt = s.lastAppliedAt,
     }
@@ -199,6 +228,26 @@ function M.setEnabled(id, on)
   saveSettings()
   t.broken = nil   -- a toggle retries a tweak that failed
   refresh(t)
+  announce()
+end
+
+function M.setSetting(id, key, value)
+  local t = tweaks[id]
+  if not t or not t.ctx then return end
+  local known = false
+  for _, def in ipairs(t.mod.settings or {}) do if def.key == key then known = true end end
+  if not known or tonumber(value) == nil then
+    log('W', 'setSetting ignored: ' .. tostring(id) .. '.' .. tostring(key) .. ' = ' .. tostring(value))
+    return
+  end
+  settings.values[id] = type(settings.values[id]) == 'table' and settings.values[id] or {}
+  settings.values[id][key] = tonumber(value)
+  t.ctx.settings = resolveSettings(t)
+  settings.values[id][key] = t.ctx.settings[key]   -- (save what's used: clamped to its range)
+  log('I', id .. ': setting ' .. key .. ' = ' .. tostring(t.ctx.settings[key]))
+  saveSettings()
+  if t.installed then call(t, 'onSettings', t.ctx) end
+  dirty = true
   announce()
 end
 

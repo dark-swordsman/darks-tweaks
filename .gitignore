@@ -1,6 +1,3 @@
 # Machine-specific agent notes and settings (see CLAUDE.md)
 CLAUDE.local.md
 .claude/settings.local.json
-
-# Release builds (tools/release.sh)
-dist/

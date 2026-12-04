@@ -1,6 +1,6 @@
 # darks-tweaks: spec
 
-Status: framework, panel and first tweak built, untested in game (2026-12-04). The restore rule chosen for § 3 is written at the top of `lua/vehicle/extensions/darksTweaks/keepAi.lua`.
+Status: framework, panel and first tweak built, untested in game (2026-12-04). The restore rule chosen for § 3 is written at the top of `lua/vehicle/extensions/darksTweaks/autodriveHooks.lua`.
 
 ## What it is
 
