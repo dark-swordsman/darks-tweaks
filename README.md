@@ -26,6 +26,10 @@ Off by default. While Autodrive drives, Risk changes now and then instead of sta
 
 While it's on, Risk typed into the AI panel is replaced at the next change. With "Autodrive keeps my AI settings" also on, Dynamic Risk decides Risk and the other tweak keeps your speed settings.
 
+### Longer road ahead
+
+Off by default. Autodrive's AI only knows the road network BeamNG.Earth has loaded around you, and it slows down as it nears the end of what it knows, then speeds up again when more loads. This keeps more road loaded past the edge of the ground (150 m for all roads, 400 m for fast roads by default, both adjustable), so the AI sees further ahead. It takes effect within about 150 m of driving. It can cost a few fps with traffic on.
+
 ## The panel
 
 Add **Dark's Tweaks** in the game's UI apps editor. It shows as a small button with a coloured dot:
