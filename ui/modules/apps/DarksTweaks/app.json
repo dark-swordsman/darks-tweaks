@@ -1,0 +1,21 @@
+{
+  "domElement": "<darks-tweaks></darks-tweaks>",
+  "name": "Dark's Tweaks",
+  "types": [
+    "ui.apps.categories.utility"
+  ],
+  "description": "Turn Dark's Tweaks on and off and see whether each one is working.",
+  "css": {
+    "top": "80px",
+    "left": "10px",
+    "width": "360px",
+    "height": "40px"
+  },
+  "author": "dark",
+  "version": "1.0",
+  "directive": "darksTweaks",
+  "appName": "darksTweaks",
+  "category": "Dark's Tweaks",
+  "isAuxiliary": false,
+  "interactive": "required"
+}

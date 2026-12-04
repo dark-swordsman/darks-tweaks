@@ -1,0 +1,25 @@
+# Quirks and findings
+
+Things about BeamNG.drive, its Lua/UI, and BeamNG.Earth that aren't obvious. Add to this as you go; date entries.
+
+## BeamNG.Earth
+
+- (2026-12-04) The launcher copies its mod into `mods/unpacked/beamng_earth/` on every start: any edit there is lost. Fix things from a separate mod instead.
+- (2026-12-04) Autodrive re-sends `ai.driveUsingPath` with fixed Risk 0.3 and legal speed whenever its path changes incompatibly (often, as the road graph rebuilds while tiles stream). See `docs/feature-specs/initial-setup.md` § 3.
+- (2026-12-04) The vehicle extension `beamngEarth_autodrive` is loaded lazily by gps.lua's command string, not at spawn.
+- (2026-12-04) Add-ons page: installs the newest non-prerelease GitHub release that has the asset; refuses files without GitHub's SHA-256 digest; game folders must be at the zip's top.
+
+## BeamNG.drive
+
+- (2026-12-04) Vehicle AI state lives on the `ai` module table: `ai.extAggression` (Risk), `ai.routeSpeed` (m/s), `ai.speedMode` (`set|limit|legal|off|nil`). `ai.stateChanged()` pushes `AIStateChange` to the UI (only while a player is seated).
+- (2026-12-04) `extensions.load` of an already-loaded extension does nothing; reloading needs an unload first.
+- (2026-12-04) A UI app frame (`.ui-app-host`) clips its content; set `overflow: visible` on it if the app grows.
+
+## Found while building the first tweak (2026-12-04)
+
+- `ai.driveUsingPath` sets speed, speed mode and Risk through `ai.lua`'s *local* functions, not `ai.setSpeed` etc. So wrapping `ai.setSpeed` / `ai.setSpeedMode` / `ai.setAggression` on the `ai` table catches only outside callers (the AI panel, other mods), which is how keepAi tells the user's values from Autodrive's.
+- The AI panel's speed mode "Off" sends `ai.setSpeedMode("null")` (the string), which the game turns into `nil`. `nil` is a real user choice, so store it boxed.
+- gps.lua's command string loads `beamngEarth_autodrive` and calls `drive()` in the same queued command, so a hook installed on a later frame always misses the first `start`.
+- Vehicle extensions are globals in the vehicle VM (`beamngEarth_autodrive`), so `rawget(_G, name)` each frame is a cheap way to notice one loading or reloading.
+- UI apps with clickable controls set `"interactive": "required"` or `"yes"` in `app.json` (the game's AIControl uses `required`; BeamNG.Earth's display-only apps use `no`). Unverified what `no` does to clicks.
+- `ai.driveUsingPath` applies `routeSpeed`, `routeSpeedMode` and `aggression` from its argument table every time (a missing speed or mode sets `nil`; a missing aggression keeps the current one). To change what a caller's restart uses, swap the arguments rather than fixing the fields afterwards: no frame or `AIStateChange` with the caller's values.
