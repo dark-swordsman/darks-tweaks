@@ -25,3 +25,4 @@
 
 - Testing happens in game, by dark. Say exactly what to do and what they should see, and what to look for in `<user folder>/beamng.log` (lines prefixed `darksTweaks`).
 - No dev builds or pre-releases. Commit when asked; push and release only when dark says so.
+- Release with `tools/release.sh X.Y.Z` (try `--dry-run` first): it checks syntax and personal info, builds `darks-tweaks.zip` from the game folders, tags `vX.Y.Z` and publishes the GitHub release.
