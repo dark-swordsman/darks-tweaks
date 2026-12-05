@@ -18,6 +18,8 @@ Autodrive only. It does nothing when the AI is driving for any other reason, whi
 | Largest step | 20 % | The most one change can move, as a share of the range (0.08 with the defaults). |
 | Lean | 0.35 | Where it sits on average, from 0 (always at min) to 1 (always at max). |
 | Ease | 3 s | Time to move to a new value. |
+| Legal speed up to Risk | 0.5 | At or below this, speed mode is the stock `legal`. |
+| Speed per +0.1 Risk | 20 % | Each full 0.1 of Risk above the threshold adds this over the speed limit (0.6 → ×1.2, 0.7 → ×1.4). 0 turns speed-from-Risk off. |
 
 ## Behaviour
 
@@ -32,3 +34,13 @@ Autodrive only. It does nothing when the AI is driving for any other reason, whi
 Both Autodrive tweaks share one vehicle-side extension, `darksTweaks_autodriveHooks` (replacing `darksTweaks_keepAi`). It wraps `beamngEarth_autodrive.drive / .approach / .stop / .arrive`, `ai.driveUsingPath` while `drive` runs, and the panel's three `ai` setters. Each GE tweak turns its feature on or off with `darksTweaks_autodriveHooks.configure(feature, config | nil)`. The hooks are in place only while at least one feature is on.
 
 The panel gets per-tweak settings: a tweak lists its settings (`key`, `label`, `min`, `max`, `step`, `default`), the core clamps and saves them, and the panel shows number fields.
+
+## Speed from Risk (added 2026-12-04)
+
+dark: "change route speed based on current risk, very basically: every 0.1 step is an extra multiple, where 0.5 or lower is basically just the current speed limit". Even steps were chosen over dark's loose example (1.2x, 1.5x); the step is a setting.
+
+- Risk at or below the threshold: `ai.setSpeedMode('legal')`, no route speed (the stock AI follows each road's limit and slows ahead of lower ones).
+- Above: `steps = floor((Risk - threshold) / 0.1)`, mode `limit`, `routeSpeed = (1 + steps x step%) x` the lowest edge `speedLimit` (vehicle `mapmgr.mapData.graph`) along Autodrive's path from the car to `max(150 m, v^2 / (2 x 3 m/s^2) + 50 m)` ahead. The stock `limit` mode caps at one number, so the lowest limit ahead stands in for `legal`'s slowing before a lower-limit road.
+- Rechecked every 1 s. `ai.setSpeed` / `setSpeedMode` don't notify the AI panel; `ai.stateChanged()` only when the mode or step changes.
+- No known limit ahead: `legal`.
+- Restarts use the current mode and speed (like Risk). Turning it off (0 %, or Dynamic Risk off) puts back `legal` with no route speed, what Autodrive itself uses; with Keeps-my-settings on, its values return at the next restart.

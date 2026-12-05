@@ -23,8 +23,10 @@ Off by default. While Autodrive drives, Risk changes now and then instead of sta
 | Largest step | 20 % of range | How far one change can go. |
 | Lean | 0.35 | Where it sits on average: 0 = at min, 1 = at max. |
 | Ease | 3 s | How long a change takes. |
+| Legal speed up to Risk | 0.5 | At or below this Risk, the AI drives at the speed limit. |
+| Speed per +0.1 Risk | 20 % | Each full 0.1 of Risk above that adds this much over the limit: 0.6 → 1.2×, 0.7 → 1.4×. 0 turns it off. |
 
-While it's on, Risk typed into the AI panel is replaced at the next change. With "Autodrive keeps my AI settings" also on, Dynamic Risk decides Risk and the other tweak keeps your speed settings.
+While it's on, Risk typed into the AI panel is replaced at the next change. Above the threshold the speed is a multiple of the lowest limit coming up, so it still slows down before entering a town. With "Autodrive keeps my AI settings" also on, Dynamic Risk decides Risk (and the speed, while speed-from-Risk is on); the other tweak keeps your speed settings otherwise.
 
 ### Longer road ahead
 

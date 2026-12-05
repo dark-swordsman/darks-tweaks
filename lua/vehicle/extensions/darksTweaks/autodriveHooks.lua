@@ -84,6 +84,8 @@ local function normalize(c)
     lean = clamp(c.lean, 0.05, 0.95),
     ease = math.max(0, c.ease),
     seed = math.floor(tonumber(c.seed) or 1) % 2147483646 + 1,
+    speedFrom = tonumber(c.speedFrom) or 0.5,
+    speedStep = math.max(0, tonumber(c.speedStepPct) or 0) / 100,
   }
 end
 
@@ -137,12 +139,96 @@ local function updateDynamic(dt)
   end
 end
 
+-- ---- Dynamic Risk: route speed from Risk ---------------------------------------------------------
+-- Up to speedFrom: the stock 'legal' mode (each road's limit, slowing ahead of lower ones). Above it, each full 0.1
+-- adds speedStep: mode 'limit' with routeSpeed = factor x the lowest speed limit within braking distance ahead along
+-- Autodrive's path (so it still slows before a lower-limit road, as 'legal' would). Rechecked every SPEED_EVERY s;
+-- setSpeed / setSpeedMode don't notify the AI panel, so only a mode or step change calls stateChanged.
+
+local SPEED_EVERY = 1
+local LOOK_DECEL = 3       -- m/s^2 assumed for "could need to brake for"
+local LOOK_MIN_M = 150
+
+local pathIds              -- the node ids Autodrive last gave the AI
+local spd = { active = false, sinceCheck = 0 }   -- active: we set the speed; mode, speed, steps: what we set
+
+local function speedActive() return dyn.cfg and dyn.cfg.speedStep > 0 and dyn.running end
+
+-- the lowest edge speed limit (m/s) along pathIds from the car to `ahead` m on, nil when unknown
+local function limitAhead(ahead)
+  local md = mapmgr.mapData
+  if not (pathIds and md and md.graph and md.positions) then return nil end
+  local p = obj:getPosition()
+  local best, bestD = nil, math.huge
+  for i, id in ipairs(pathIds) do
+    local q = md.positions[id]
+    if q then
+      local d = (q.x - p.x) ^ 2 + (q.y - p.y) ^ 2
+      if d < bestD then best, bestD = i, d end
+    end
+  end
+  if not best then return nil end
+  local lim, dist = nil, -math.sqrt(bestD)
+  for i = math.max(1, best - 1), #pathIds - 1 do   -- (from the edge the car may still be on)
+    local a, b = pathIds[i], pathIds[i + 1]
+    local e = md.graph[a] and md.graph[a][b]
+    local v = e and tonumber(e.speedLimit)
+    if v and v > 0 and v < 1000 then lim = math.min(lim or math.huge, v) end
+    local qa, qb = md.positions[a], md.positions[b]
+    if qa and qb then dist = dist + math.sqrt((qb.x - qa.x) ^ 2 + (qb.y - qa.y) ^ 2) end
+    if dist > ahead then break end
+  end
+  return lim
+end
+
+local function releaseSpeed()
+  if not spd.active then return end
+  spd.active, spd.mode, spd.speed, spd.steps = false, nil, nil, nil
+  -- back to what Autodrive itself uses; Keeps-my-settings' values (if any) win at the restore below
+  local orig = ai._darksTweaksOrig
+  if orig then orig.setSpeedMode('legal'); orig.setSpeed(nil); ai.stateChanged() end
+end
+
+local function updateSpeed(dt)
+  if not speedActive() then releaseSpeed(); return end
+  spd.sinceCheck = spd.sinceCheck + dt
+  if spd.active and spd.sinceCheck < SPEED_EVERY then return end
+  spd.sinceCheck = 0
+  local c = dyn.cfg
+  local risk = ai.extAggression or 0
+  local steps = math.floor((risk - c.speedFrom) / 0.1 + 1e-6)
+  local mode, speed, lim = 'legal', nil, nil
+  if steps > 0 then
+    local v = obj:getVelocity()
+    local vv = v and v:length() or 0
+    lim = limitAhead(math.max(LOOK_MIN_M, vv * vv / (2 * LOOK_DECEL) + 50))
+    if lim then mode, speed = 'limit', lim * (1 + steps * c.speedStep) else steps = 0 end
+  end
+  local orig = ai._darksTweaksOrig
+  local changed = mode ~= ai.speedMode or steps ~= spd.steps
+  if changed or (speed and math.abs((ai.routeSpeed or 0) - speed) > 0.3) or (not speed and ai.routeSpeed) then
+    orig.setSpeedMode(mode)
+    orig.setSpeed(speed)
+    if changed then ai.stateChanged() end
+  end
+  if steps ~= spd.steps then
+    report('dynamicRisk', 'applied', steps > 0
+      and string.format('Risk %.2f: speed x%.2f of the limit (%.0f km/h here)', risk, 1 + steps * c.speedStep, speed * 3.6)
+      or string.format('Risk %.2f: legal speed', risk))
+  end
+  spd.active, spd.mode, spd.speed, spd.steps = true, mode, speed, steps
+end
+
 -- ---- what restarts should use --------------------------------------------------------------------
 
 -- field -> { value = v } to use instead of Autodrive's, and the feature it comes from; nil = leave it
 local function wanted(field)
   if field == 'extAggression' and dyn.cfg and dyn.running and dyn.current then
     return { value = dyn.current }, 'dynamicRisk'
+  end
+  if spd.active and speedActive() then
+    if field == 'speedMode' then return { value = spd.mode }, 'dynamicRisk' end
+    if field == 'routeSpeed' then return { value = spd.speed }, 'dynamicRisk' end
   end
   if features.keepAi and user[field] then return user[field], 'keepAi' end
 end
@@ -258,9 +344,13 @@ local function wrapAutodrive(ad)
     for _, name in ipairs(WRAPPED) do orig[name] = ad[name] end
     ad._darksTweaksOrig = orig
   end
-  ad.drive = function(...)
+  ad.drive = function(ids, ...)
+    if type(ids) == 'table' then
+      pathIds = {}
+      for i, id in ipairs(ids) do pathIds[i] = id end
+    end
     swapped = {}
-    local action = quietly(true, orig.drive, ...)
+    local action = quietly(true, orig.drive, ids, ...)
     driving = action == 'start' or action == 'extend' or action == 'keep'
     if action == 'start' then
       -- (Dynamic Risk's own value at each restart isn't news; only Keeps-my-settings reports its swaps)
@@ -310,6 +400,7 @@ local function setHooks(on)
     unwrapAutodrive(hooked)
     unwrapSetters()
     hooksOn, hooked, driving = nil, nil, nil
+    spd.active = false
   end
 end
 
@@ -327,6 +418,10 @@ local function configure(feature, cfg)
       if dyn.cfg then rngState = dyn.cfg.seed end
       if cfg and not ok then report(feature, 'error', 'bad settings: ' .. tostring(c)) end
     end
+  end
+  if feature == 'dynamicRisk' and not cfg and hooksOn then
+    dyn.cfg = nil
+    releaseSpeed()   -- (before the hooks may go: the per-frame update stops with them)
   end
   if cfg and not was then lastState[TWEAKS[feature]] = nil end   -- (a newly enabled tweak hears 'ok' again)
   setHooks(next(features) ~= nil)
@@ -354,6 +449,11 @@ function M.updateGFX(dt)
   if not ok then
     dyn.running = false
     report('dynamicRisk', 'error', 'update failed: ' .. tostring(err))
+  end
+  ok, err = pcall(updateSpeed, dt)
+  if not ok then
+    spd.active = false
+    report('dynamicRisk', 'error', 'speed update failed: ' .. tostring(err))
   end
 end
 
